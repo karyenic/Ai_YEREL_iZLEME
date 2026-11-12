@@ -767,7 +767,7 @@ def aday_profil_guncelle(aday_id, telefon, email, adres):
         # 2. Bu isimde profil var mi?
         profil = c.execute(
             "SELECT id FROM aday_profil WHERE aday_id=? OR (aday_id IS NULL AND isim=?) ORDER BY (aday_id IS NULL), id ASC LIMIT 1",
-            (eski_aday_id, isim,)
+            (aday_id, isim,)
         ).fetchone()
 
         if profil:
@@ -1395,3 +1395,5 @@ def son_gelismeler_getir():
 # v19 Son Duzeltmeler
 
 # v19 Eski Aday ID Nihai Fix
+
+# v19 Profil Guncelle Fix

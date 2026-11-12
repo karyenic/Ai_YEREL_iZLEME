@@ -726,10 +726,14 @@ async function excelIceAktar() {
 
     const d = await r.json();
     
-    // v17 Metrics Timer Stop
-    clearInterval(kronoInterval);
+    // v17 Metrics Timer Stop (v19 Krono Fix)
+    if (typeof kronoInterval !== 'undefined') {
+        clearInterval(kronoInterval);
+    }
     const elKrono = document.getElementById("metrics-krono");
-    if (elKrono) elKrono.textContent = `(${((Date.now() - _baslangic) / 1000).toFixed(1)} sn)`;
+    if (elKrono && typeof _baslangic !== 'undefined') {
+        elKrono.textContent = `(${((Date.now() - _baslangic) / 1000).toFixed(1)} sn)`;
+    }
 
     if (not) {
       not.textContent =
@@ -3054,3 +3058,5 @@ async function aiOneriOnayla(adayId, yeniDurum) {
 // v19 AI Panel
 
 // v19 ics her durumda
+
+// v19 Krono Fix
