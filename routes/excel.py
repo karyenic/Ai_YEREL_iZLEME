@@ -1,7 +1,7 @@
 from flask import Blueprint, jsonify, send_file
 import io
 from datetime import datetime
-from core.excel_io import excel_disa_aktar, excel_ice_aktar
+from core.excel_io import excel_disa_aktar
 from config import IZLENEN_EXCEL
 
 bp = Blueprint("excel", __name__, url_prefix="/api/excel")
@@ -37,21 +37,8 @@ def durum():
 
 @bp.route("/import", methods=["POST"])
 def import_route():
-    """Elle tetiklenen içe aktarma."""
-    if not IZLENEN_EXCEL.exists():
-        return jsonify({"ok": False, "msg": f"Dosya bulunamadı: {IZLENEN_EXCEL}"}), 404
-
-    ok, msg = excel_ice_aktar(IZLENEN_EXCEL)
-
-    # Sonucu kaydet (bildirim için)
-    import re
-    m = re.search(r"(\d+) yeni aday eklendi, (\d+) zaten mevcuttu", msg)
-    if m:
-        durum_guncelle(int(m.group(1)), int(m.group(2)), msg)
-    else:
-        durum_guncelle(0, 0, msg)
-
-    return jsonify({"ok": ok, "msg": msg})
+    """v20: Excel import devre disi birakildi."""
+    return jsonify({"ok": False, "msg": "Excel ice aktarma devre disi birakildi."}), 403
 
 
 @bp.route("/export", methods=["GET"])

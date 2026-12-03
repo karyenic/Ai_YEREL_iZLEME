@@ -22,8 +22,8 @@
       <option value="🔥 Sıcak">🔥 Sıcak</option>
     </select>
     <button onclick="adayEkle()" class="btn-ekle" type="button">✅ Ekle</button>
-    <button onclick="keepModalAc()" class="btn-keep" type="button">📱 Keep'ten Aktar</button>
-    <button onclick="excelIceAktar()" class="btn-excel-ice" type="button">📥 Excel İçe Aktar</button>
+    <!-- <button onclick="keepModalAc()" class="btn-keep" type="button">📱 Keep'ten Aktar</button> -->
+    <!-- <button onclick="excelIceAktar()" class="btn-excel-ice" type="button">📥 Excel İçe Aktar</button> -->
     <input id="aciklama" placeholder="Açıklama (opsiyonel)" class="ya-aciklama">
   </div>
 </section>
@@ -296,45 +296,5 @@
 </div>
 
 
-
-<!-- ═══════════════════════════════════════════════════════
-     KEEP'TEN AKTAR MODAL
-     ═══════════════════════════════════════════════════════ -->
-<div id="keep-modal" class="modal-overlay hidden">
-  <div class="keep-modal">
-
-    <div class="keep-modal-header">
-      <h2>📱 Keep'ten Aday Aktar</h2>
-      <button class="modal-close" onclick="keepModalKapat()" title="Kapat">✕</button>
-    </div>
-
-    <div class="keep-modal-body">
-
-      <p class="keep-aciklama">
-        Keep notunuzu aşağıya yapıştırın.<br>
-        <strong>Format:</strong> Her satır <code>• [🟡/🟢] İsim: Açıklama</code> şeklinde olmalı.
-      </p>
-
-      <textarea
-        id="keep-metin"
-        placeholder="• 🟢 Ahmet Yılmaz: Yazılımcı, İzmir&#10;• 🟡 Ayşe Kaya: Pazarlama, İstanbul&#10;..."
-        rows="15"
-      ></textarea>
-
-      <div id="keep-onizleme" class="keep-onizleme hidden">
-        <div class="keep-onizleme-baslik">📊 Önizleme</div>
-        <div id="keep-onizleme-icerik"></div>
-      </div>
-
-    </div>
-
-    <div class="keep-modal-footer">
-      <button class="btn-secondary" onclick="keepOnizle()">👁️ Önizle</button>
-      <button class="btn-green" onclick="keepAktar()">✅ Aktar</button>
-      <button class="btn-cancel" onclick="keepModalKapat()">İptal</button>
-    </div>
-
-  </div>
-</div>
 
 {% endblock %}

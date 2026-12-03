@@ -1781,7 +1781,10 @@ main {
   box-sizing: border-box;
 }
 
-
+#aday-tablo {
+  table-layout: fixed; /* Sürükleme çalışması için olmazsa olmaz */
+  width: 100%;
+}
 
 /* ============================================================
    SÜTUN GENİŞLİĞİ AYARLAMA v2 (#aday-tablo)

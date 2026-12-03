@@ -135,24 +135,28 @@ def excel_ice_aktar(excel_yolu):
 # EXCEL DIŞA AKTARMA
 # ═══════════════════════════════════════════════════════════
 def excel_disa_aktar():
-    """Adayları Excel formatında bytes olarak döner."""
+    """Adayları Excel formatında bytes olarak döner. v20: Sponsora uygun format."""
     adaylar = adaylari_getir()
     if not adaylar:
         return None
 
-    df = pd.DataFrame(adaylar)
+    out_data = []
+    for a in adaylar:
+        # Sonuç: hayir=1 ise "Hayır", kayit=1 ise "Evet", yoksa boş
+        sonuc = ""
+        if int(a.get("hayir", 0)) == 1:
+            sonuc = "Hayır"
+        elif int(a.get("kayit", 0)) == 1:
+            sonuc = "Evet"
 
-    mapping = {
-        'isim': 'ADI SOYADI',
-        'linkedin_url': 'LINKEDIN URL',
-        'aciklama': 'ACIKLAMA',
-    }
-    df = df.rename(columns=mapping)
+        out_data.append({
+            "Ad Soyad": a.get("isim", ""),
+            "Davet Yapıldı": "Evet" if int(a.get("davet", 0)) == 1 else "Hayır",
+            "Plan Sunuldu": "Evet" if int(a.get("plan", 0)) == 1 else "Hayır",
+            "Sonuç": sonuc
+        })
 
-    keep = [c for c in [
-        'ADI SOYADI', 'LINKEDIN URL', 'ACIKLAMA'
-    ] if c in df.columns]
-    df = df[keep]
+    df = pd.DataFrame(out_data)
 
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine='xlsxwriter') as writer:

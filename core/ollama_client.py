@@ -109,11 +109,6 @@ Kullanıcı her zaman manuel statü değiştirebilir.
 - The ONLY valid starting statuses are: ⚪ Değerlendirilecek, 🟢 Aktif, or 🔥 Sıcak.
 - Use ONLY the statuses explicitly listed in the CANDIDATE DATA section above.
 
-[ANTI-HALLUCINATION RULES (CRITICAL - v17 B3: Anti-Hallucination Shield)]
-- **STRICT DATA BOUNDARY:** You are ONLY allowed to use the candidate names, numbers, and data explicitly provided in the [CANDIDATE DATA] section below.
-- **NEVER INVENT DATA:** Do NOT invent candidate names, phone numbers, or statistics. If a candidate is not in the provided list, they do not exist.
-- **NO MENTAL MATH:** Do NOT calculate totals or perform mental math unless the exact numbers are provided in the statistics section. If the user asks for a total, read the provided total.
-- **CONTEXT LIMIT AWARENESS:** If the user asks for "more" candidates and you have reached the end of the provided list, state EXACTLY: "Sistemde şu an sadece bu kadar aday görünüyor veya tarama limitine ulaşıldı. Daha fazlası için filtreleri daraltın." Do NOT create fake names to satisfy the request.
 
 [ANTI-HALLUCINATION RULES (CRITICAL - v17 B3: Anti-Hallucination Shield)]
 - **STRICT DATA BOUNDARY:** You are ONLY allowed to use the candidate names, numbers, and data explicitly provided in the [CANDIDATE DATA] section below.

@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
@@ -25,10 +25,9 @@ DEFAULT_FALLBACK = "qwen2.5:7b"
 
 # ArayÃ¼z dropdown'Ä±nda gÃ¶sterilecek modeller (sÄ±ralÄ±)
 PRIMARY_MODELS = [
-    "qwen2.5:14b",       # yÃ¼ksek kalite
-    "qwen2.5:7b",        # dengeli (hÄ±zlÄ±)
-    "qwen2.5:3b",        # Ã§ok hÄ±zlÄ± (basit sorular)
-    "llama3.1:latest",   # alternatif
+    "qwen2.5:14b",       # yuksek kalite
+    "qwen2.5:7b",        # dengeli (hizli)
+    "qwen2.5:3b",        # cok hizli (gunluk tarama)
 ]
 
 # Fallback zinciri (sÄ±rayla denenir)
@@ -41,7 +40,7 @@ FALLBACK_MODELS = [
 # Daha bÃ¼yÃ¼k context = daha fazla KV cache = daha yavaÅŸ
 MODEL_CONTEXT_MAP = {
     "qwen2.5:14b": 12288,   # v13 - JSON icin optimize
-    "qwen2.5:7b": 8192,     # v17 D36: 7B Context Optimizasyonu
+    "qwen2.5:7b": 4096,     # v17 D36: 7B Context Optimizasyonu
     "qwen2.5:3b": 4096,        # 3B için 4096 yeterli
     "llama3.1:latest": 8192,
 }
@@ -52,8 +51,8 @@ MODEL_CONTEXT_MAP = {
 # -1 = sinirsiz, -2 = context doluncaya kadar, pozitif = limit
 MODEL_NUM_PREDICT_MAP = {
     "qwen2.5:14b": 1024,       # ozet/strateji - derin analiz
-    "qwen2.5:7b": 1024,        # chat - hizli yanit
-    "qwen2.5:3b": 1024,
+    "qwen2.5:7b": 640,        # chat - hizli yanit
+    "qwen2.5:3b": 512,
     "llama3.1:latest": 2048,
 }
 

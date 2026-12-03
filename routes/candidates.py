@@ -11,7 +11,8 @@ from core.database import (
     tum_adaylari_sil,
     aday_karti_getir,
     aday_profil_guncelle,
-    aday_gelisme_ekle
+    aday_gelisme_ekle,
+    _statu_adi
 )
 
 bp = Blueprint(
@@ -112,11 +113,13 @@ def gelisme_ekle(aday_id):
         "net hayır", "net hayir",
         "kesinlikle hayır", "kesinlikle hayir",
         "kesin hayır", "kesin hayir",
-        "asla", "katiyen", "reddetti",
+        "katiyen", "reddetti",
         "ilgilenmiyorum", "ilgilenmiyor", "ilgilenmedim",
         "istemiyorum", "bana uygun değil", "vazgeçtim"
     ]
-    net_hayir = 1 if any(k in _metin_erken for k in _net_kelimeler) else 0
+    # "asla" kelimesini kelime siniri ile ara (basla, tasla gibi kelimeleri yakalamamak icin)
+    import re
+    net_hayir = 1 if any(k in _metin_erken for k in _net_kelimeler) or re.search(r'\basla\b', _metin_erken) else 0
 
     _yumusak_kelimeler = [
         "düşüneyim", "dusuneyim", "araştırayım", "arastirayim", "belki sonra", "başka zaman",
@@ -148,8 +151,8 @@ def gelisme_ekle(aday_id):
             onerilen_huni = "aktif"
 
     if onerilen_huni:
-        durum = onerilen_huni # SQL dogrudan bu statuyu onerecek
-
+        # v20 A3.4: Ham kodu tam ada cevir (sicak -> 🔥 Sıcak vb.)
+        durum = _statu_adi(onerilen_huni)
     # Blok çıkarımı: durum "Blok" içeriyorsa VEYA NET hayir denmisse blok=1
     blok_param = 0
     if durum and ("blok" in durum.lower() or "⛔" in durum):
@@ -158,10 +161,10 @@ def gelisme_ekle(aday_id):
         blok_param = 1
         
     # v18: SQL Yumusak Hayir -> DeepFreeze
-    if yumusak_hayir == 1 and net_hayir == 0:
-        durum = "DeepFreeze (Yumuşak Ret)"
+    # v20 A4 FIX: Eger onerilen_huni varsa (plan, kayit vb.), yumusak hayir onu EZEMEZ.
+    if yumusak_hayir == 1 and net_hayir == 0 and not onerilen_huni:
+        durum = _statu_adi("deepfreeze")
         print(f"[SQL] Yumusak hayir tespit edildi. Durum DeepFreeze yapildi.")
-
     ok, msg = aday_gelisme_ekle(
         aday_id, tarih, olay_tipi, olay_metni, durum, blok_param
     )
@@ -172,30 +175,33 @@ def gelisme_ekle(aday_id):
     # ═══════════════════════════════════════════════════════════
     # v18: AI Intent Analizi (Arka Plan)
     # ═══════════════════════════════════════════════════════════
-    try:
-        import sqlite3
-        from core.database import _conn, ADAY_DB
-        with _conn(ADAY_DB) as conn:
-            conn.row_factory = sqlite3.Row
-            a = conn.execute("SELECT isim FROM adaylar WHERE id=?", (aday_id,)).fetchone()
-            p = conn.execute("SELECT durum FROM aday_profil WHERE aday_id=?", (aday_id,)).fetchone()
-            
-            isim = a["isim"] if a else "Aday"
-            m_durum = p["durum"] if p else "Değerlendirilecek"
-            
-            # AI'i cagir
-            ai_sonuc = analiz_et(isim, olay_tipi, olay_metni, m_durum)
-            
-            if ai_sonuc and "onerilen_durum" in ai_sonuc:
-                # Veritabanini guncelle
-                conn.execute(
-                    "UPDATE aday_profil SET ai_oneri_durum=?, ai_oneri_not=? WHERE aday_id=?",
-                    (ai_sonuc.get("onerilen_durum"), ai_sonuc.get("ai_not"), aday_id)
-                )
-                conn.commit()
-                print(f"[AI ONERI] {isim} icin: {ai_sonuc.get('onerilen_durum')}")
-    except Exception as e:
-        print(f"[AI TETIKLEME] Hata: {e}")
+    import threading
+    
+    def _ai_analiz_thread(a_id, o_tipi, o_metni):
+        try:
+            from core.database import _conn, ADAY_DB
+            from core.ai_intent import analiz_et
+            with _conn(ADAY_DB) as conn:
+                conn.row_factory = sqlite3.Row
+                a = conn.execute("SELECT isim FROM adaylar WHERE id=?", (a_id,)).fetchone()
+                p = conn.execute("SELECT durum FROM aday_profil WHERE aday_id=?", (a_id,)).fetchone()
+                
+                isim = a["isim"] if a else "Aday"
+                m_durum = p["durum"] if p else "Değerlendirilecek"
+                
+                ai_sonuc = analiz_et(isim, o_tipi, o_metni, m_durum)
+                
+                if ai_sonuc and "onerilen_durum" in ai_sonuc:
+                    conn.execute(
+                        "UPDATE aday_profil SET ai_oneri_durum=?, ai_oneri_not=? WHERE aday_id=?",
+                        (ai_sonuc.get("onerilen_durum"), ai_sonuc.get("ai_not"), a_id)
+                    )
+                    conn.commit()
+                    print(f"[AI ONERI] {isim} icin: {ai_sonuc.get('onerilen_durum')}")
+        except Exception as e:
+            print(f"[AI TETIKLEME] Arka plan hatasi: {e}")
+
+    threading.Thread(target=_ai_analiz_thread, args=(aday_id, olay_tipi, olay_metni), daemon=True).start()
     # ═══════════════════════════════════════════════════════════
     
     # ═══════════════════════════════════════════════════════════
@@ -234,8 +240,8 @@ def gelisme_ekle(aday_id):
             break
     
     # METINDEN (ikincil - fallback) — kullanicinin serbest metnine gore
-    # v19 Plan Bayrak Fix: "plan" gecen her metinde plan=1 yap
-    if "plan" in metin or "sunum" in metin:
+    # v20 A4 Fix: "plan" kelimesi olumsuzlama iceriyorsa (plan yok, plan anlatmadim) plan=1 yapma.
+    if ("plan" in metin or "sunum" in metin) and not any(neg in metin for neg in ["plan yok", "plan anlatmadım", "plan anlatmadim", "sunum yapmadım", "sunum yapmadim"]):
         plan = 1
     if "plan anlatıldı" in metin or "plan anlatildi" in metin:
         plan = 1

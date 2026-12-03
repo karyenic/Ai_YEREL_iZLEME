@@ -168,6 +168,7 @@ def init_all():
         _kolon_ekle(c, "adaylar", "linkedin_url", "TEXT")
         _kolon_ekle(c, "adaylar", "randevu_tarihi", "TEXT")
         _kolon_ekle(c, "adaylar", "randevu_saati", "TEXT")
+        _kolon_ekle(c, "adaylar", "takvime_eklendi", "INTEGER DEFAULT 0")
 
         c.execute('''
             CREATE INDEX IF NOT EXISTS idx_aday_profil_isim
@@ -232,7 +233,7 @@ def init_all():
                 '''
                 SELECT id
                 FROM aday_olaylari
-                WHERE kaynak = 'excel_migrasyon'
+                WHERE kaynak IN ('excel_migrasyon', 'uygulama')
                   AND kaynak_kayit_id = ?
                 LIMIT 1
                 ''',
@@ -358,30 +359,29 @@ def adaylari_getir(bloklular_dahil=False):
             d = dict(r)
             isim = (d.get("isim") or "").strip()
 
-            # v19 Liste Durum Fix: once son olaya bak, yoksa profile bak
+            # v20 A3: tek dogruluk kaynagi = aday_profil.durum; olay sadece yedek
             durum = "Değerlendirilecek"
             try:
-                durum_row = c.execute(
-                    """SELECT durum FROM aday_olaylari
-                       WHERE kaynak_kayit_id = ?
-                         AND durum IS NOT NULL
-                         AND durum != ''
-                       ORDER BY id DESC LIMIT 1""",
-                    (r["id"],)
+                profil = c.execute(
+                    "SELECT durum FROM aday_profil WHERE aday_id=? OR (aday_id IS NULL AND isim=?) ORDER BY (aday_id IS NULL), id ASC LIMIT 1",
+                    (d.get("id"), isim,)
                 ).fetchone()
 
-                if durum_row and durum_row["durum"]:
-                    durum = durum_row["durum"]
-                elif isim:
-                    profil = c.execute(
-                        "SELECT durum FROM aday_profil WHERE aday_id=? OR (aday_id IS NULL AND isim=?) ORDER BY (aday_id IS NULL), id ASC LIMIT 1",
-                        (d.get("id"), isim,)
+                if profil and profil["durum"]:
+                    durum = profil["durum"]
+                else:
+                    durum_row = c.execute(
+                        """SELECT durum FROM aday_olaylari
+                           WHERE kaynak_kayit_id = ?
+                             AND durum IS NOT NULL
+                             AND durum != ''
+                           ORDER BY id DESC LIMIT 1""",
+                        (r["id"],)
                     ).fetchone()
-                    if profil and profil["durum"]:
-                        durum = profil["durum"]
+                    if durum_row and durum_row["durum"]:
+                        durum = durum_row["durum"]
             except Exception:
                 durum = "Değerlendirilecek"
-
             # Açıklama: en son gelişme metni (varsa)
             try:
                 son_olay = c.execute(
@@ -686,22 +686,21 @@ def aday_karti_getir(eski_aday_id):
             (eski_aday_id, isim,)
         ).fetchone()
 
-        # 3. Son durum: ONCE SON OLAYA BAK, yoksa profile bak (v19 Son Duzeltmeler)
+        # 3. Son durum: v20 A3 tek dogruluk kaynagi = aday_profil.durum; olay yedek
         durum = "⚪ Değerlendirilecek"
         
-        # Son olaydaki durum
-        durum_row = c.execute("""
-            SELECT durum FROM aday_olaylari
-            WHERE kaynak_kayit_id = ?
-              AND durum IS NOT NULL
-              AND durum != ''
-            ORDER BY id DESC LIMIT 1
-        """, (eski_aday_id,)).fetchone()
-        
-        if durum_row and durum_row["durum"]:
-            durum = durum_row["durum"]
-        elif profil and profil["durum"]:
+        if profil and profil["durum"]:
             durum = profil["durum"]
+        else:
+            durum_row = c.execute("""
+                SELECT durum FROM aday_olaylari
+                WHERE kaynak_kayit_id = ?
+                  AND durum IS NOT NULL
+                  AND durum != ''
+                ORDER BY id DESC LIMIT 1
+            """, (eski_aday_id,)).fetchone()
+            if durum_row and durum_row["durum"]:
+                durum = durum_row["durum"]
 
         # 4. Gecmis olaylar
         gecmis = []
@@ -1041,8 +1040,8 @@ def aday_durum_otomatik_guncelle(aday_id, davet=0, plan=0, kayit=0, hayir=0, net
 
         # v11c: Mevcut statuyu erken oku (davet kurali kosullandirma icin)
         _profil_erken = c.execute(
-            "SELECT durum FROM aday_profil WHERE isim=? LIMIT 1",
-            (isim,)
+            "SELECT durum FROM aday_profil WHERE aday_id=?",
+            (aday_id,)
         ).fetchone()
         _mevcut_durum = (_profil_erken["durum"] or "") if _profil_erken else ""
 
@@ -1121,16 +1120,24 @@ def bloklu_adaylari_getir():
 
 
 def aday_blok_kaldir(aday_id):
-    """Blok kaydini kaldirir (blok=0). Aday ana listeye doner."""
+    """v20 A4: Blok kaydini kaldirir (blok=0, hayir=0). Profil durumunu 'Değerlendirilecek' yapar."""
     with _conn(ADAY_DB) as c:
         c.execute("""
             UPDATE adaylar
-            SET blok=0, blok_tarihi=NULL, blok_notu=NULL
+            SET blok=0, blok_tarihi=NULL, blok_notu=NULL, hayir=0
             WHERE id=?
         """, (aday_id,))
+        
+        # Profil durumunu da sifirla (Blok'tan cikar)
+        p = c.execute("SELECT id FROM aday_profil WHERE aday_id=?", (aday_id,)).fetchone()
+        if p:
+            c.execute(
+                "UPDATE aday_profil SET durum='⚪ Değerlendirilecek', updated_at=datetime('now','localtime') WHERE id=?", 
+                (p["id"],)
+            )
+            
         c.commit()
         return c.total_changes > 0
-
 
 def randevu_hatirlatmalari_getir():
     """v11: 4 asamali randevu bildirim motoru (READ ONLY).

@@ -157,74 +157,12 @@ def _keep_parse(metin):
 # ═══════════════════════════════════════════════════════════
 @bp.route("/parse", methods=["POST"])
 def parse():
-    """Keep metnini parse eder (DB'ye eklemez), onizleme doner."""
-    d = request.get_json() or {}
-    metin = d.get("metin", "").strip()
+    """v20: Keep parse devre disi birakildi."""
+    return jsonify({"ok": False, "error": "Keep aktarimi devre disi birakildi."}), 403
 
-    if not metin:
-        return jsonify({"ok": False, "error": "Metin bos"}), 400
-
-    adaylar, atlanan = _keep_parse(metin)
-
-    yesil = sum(1 for a in adaylar if "Aktif" in a["durum"])
-    sari = sum(1 for a in adaylar if "Bekliyor" in a["durum"])
-    urlu = sum(1 for a in adaylar if a["linkedin_url"])
-
-    return jsonify({
-        "ok": True,
-        "adaylar": adaylar,
-        "toplam": len(adaylar),
-        "yesil": yesil,
-        "sari": sari,
-        "urlu": urlu,
-        "atlanan": atlanan
-    })
 
 
 @bp.route("/import", methods=["POST"])
 def import_route():
-    """Keep metnini parse eder ve DB'ye ekler."""
-    d = request.get_json() or {}
-    metin = d.get("metin", "").strip()
-
-    if not metin:
-        return jsonify({"ok": False, "error": "Metin bos"}), 400
-
-    adaylar, atlanan = _keep_parse(metin)
-
-    if not adaylar:
-        return jsonify({
-            "ok": False,
-            "error": "Hic aday bulunamadi. Format: • [🟢/🟡] Isim: Aciklama"
-        }), 400
-
-    bugun = datetime.now().strftime("%d %m %y")
-    eklenen = 0
-    atlanan_db = 0
-
-    for a in adaylar:
-        aciklama = a["aciklama"]
-        h = a["uniq_hash"]
-
-        ok = aday_ekle(
-            a["isim"],
-            bugun,
-            aciklama,
-            0, 0, 0, 0, 0, 0,
-            1,
-            kaynak_hash=h,
-            linkedin_url=a["linkedin_url"],
-            durum=a["durum"]
-        )
-        if ok:
-            eklenen += 1
-        else:
-            atlanan_db += 1
-
-    return jsonify({
-        "ok": True,
-        "eklenen": eklenen,
-        "atlanan": atlanan_db,
-        "format_atlanan": atlanan,
-        "mesaj": f"{eklenen} yeni aday eklendi, {atlanan_db} zaten mevcuttu"
-    })
+    """v20: Keep import devre disi birakildi."""
+    return jsonify({"ok": False, "error": "Keep aktarimi devre disi birakildi."}), 403

@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 import json
-import urllib.request
-import re
-
-# Ollama'nin yerel adresi (Eger farkli bir porttaysa config.py'den cekilebilir, varsayilan 11434)
-OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+import ollama
+from config import CHAT_MODEL, MODEL_CONTEXT_MAP, DEFAULT_NUM_CTX, KEEP_ALIVE
 
 def analiz_et(isim, olay_tipi, olay_metni, mevcut_durum):
     """
-    Gelişmeyi analiz eder ve öneri döner.
+    Gelişmeyi analiz eder ve öneri döner. (v20 A5 Fix: Ollama kütüphanesi ve num_ctx eklendi)
     """
     prompt = f"""Sen bir Network Marketing uzmanısın. Adayın adı: {isim}.
 Mevcut durumu: {mevcut_durum}
@@ -38,32 +35,24 @@ Aşağıdaki kurallara göre sadece JSON çıktısı ver:
 }}
 """
     
-    # API istegi hazirligi
-    data = {
-        "model": "qwen2.5:7b",
-        "prompt": prompt,
-        "stream": False,
-        "format": "json"
-    }
-    
     try:
-        req = urllib.request.Request(
-            OLLAMA_URL, 
-            data=json.dumps(data).encode("utf-8"), 
-            headers={'Content-Type': 'application/json'}
+        num_ctx = MODEL_CONTEXT_MAP.get(CHAT_MODEL, DEFAULT_NUM_CTX)
+        response = ollama.chat(
+            model=CHAT_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            options={"num_ctx": num_ctx, "temperature": 0.2},
+            keep_alive=KEEP_ALIVE,
+            format="json"
         )
-        with urllib.request.urlopen(req, timeout=60) as response:
-            result = json.loads(response.read().decode("utf-8"))
-            yanit = result.get("response", "")
-            
-            # JSON temizligi
-            yanit = yanit.replace("```json", "").replace("```", "").strip()
-            return json.loads(yanit)
-            
+        
+        yanit = response["message"]["content"]
+        # JSON temizligi (Bazen model markdown dönebilir)
+        yanit = yanit.replace("```json", "").replace("```", "").strip()
+        return json.loads(yanit)
+        
     except Exception as e:
         print(f"[AI INTENT] Hata: {e}")
         return None
-
 # v19 AI Prompt Fix
 
 # v19 AI Oneri Esleme

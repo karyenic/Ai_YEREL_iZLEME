@@ -111,3 +111,6 @@ scan_chat_perf_v15.py
 # v18 - aday verisi iceren export'lar
 static/*.html
 static/LinkedIn*
+data/*.db
+data/*.xlsx
+*.broken_*

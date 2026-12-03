@@ -1,17 +1,13 @@
 import threading
 import time
 import webbrowser
-from pathlib import Path
 
 from flask import Flask, render_template, jsonify, request
-from watchdog.observers import Observer
-from watchdog.events import FileSystemEventHandler
 from routes.system import bp as system_bp
 
 from config import (FLASK_HOST, FLASK_PORT, FLASK_DEBUG,
-                    IZLENEN_EXCEL, DATA_DIR, DEFAULT_MODEL, CHAT_MODEL)
+                    DEFAULT_MODEL, CHAT_MODEL)
 from core import database, ollama_client
-from core.excel_io import excel_ice_aktar
 
 from routes.candidates import bp as candidates_bp
 from routes.excel import bp as excel_bp
@@ -29,45 +25,6 @@ app.register_blueprint(chat_bp)
 app.register_blueprint(metrics_bp)
 app.register_blueprint(keep_bp)
 app.register_blueprint(word_bp)
-
-
-class ExcelHandler(FileSystemEventHandler):
-    def __init__(self):
-        self._son = 0
-
-    def _islen(self, event, yol=None):
-        if event.is_directory:
-            return
-        kontrol_yolu = yol or event.src_path
-        if Path(kontrol_yolu).name != IZLENEN_EXCEL.name:
-            return
-        simdi = time.time()
-        if simdi - self._son < 2:
-            return
-        self._son = simdi
-        print(f"\n Excel degisti: {kontrol_yolu}")
-        ok, msg = excel_ice_aktar(IZLENEN_EXCEL)
-        print(f"   -> {msg}")
-
-    def on_modified(self, event):
-        self._islen(event)
-
-    def on_created(self, event):
-        self._islen(event)
-
-    def on_moved(self, event):
-        if hasattr(event, "dest_path") and Path(event.dest_path).name == IZLENEN_EXCEL.name:
-            self._islen(event, yol=event.dest_path)
-
-
-def watcher_baslat():
-    DATA_DIR.mkdir(exist_ok=True)
-    obs = Observer()
-    obs.schedule(ExcelHandler(), str(DATA_DIR), recursive=False)
-    obs.daemon = True
-    obs.start()
-    print(f"Izleniyor: {IZLENEN_EXCEL}")
-
 
 @app.route("/")
 def index():
@@ -94,8 +51,7 @@ def ollama_warmup():
     from config import PRIMARY_MODELS
     d = request.get_json() or {}
     istenen = (d.get("model") or "").strip()
-    # v7 4C-4: bilinmeyen model adi DEFAULT_MODEL'a cevrilir
-    m = istenen if istenen in PRIMARY_MODELS else CHAT_MODEL # v17 Final Warmup Fix
+    m = istenen if istenen in PRIMARY_MODELS else CHAT_MODEL
     ok = ollama_client.warm_up(m)
     return jsonify({"ok": ok, "model": m})
 
@@ -110,31 +66,10 @@ def api_models():
 
 def _arka_plan():
     print("Ollama warm-up basliyor...")
-    # v17 Final Warmup Fix: 14B yerine 7B yukle
-    from config import CHAT_MODEL
     ollama_client.warm_up(CHAT_MODEL)
-
-    if IZLENEN_EXCEL.exists():
-        print("Mevcut Excel dosyasi bulundu, ice aktariliyor...")
-        ok, msg = excel_ice_aktar(IZLENEN_EXCEL)
-        print(f"   -> {msg}")
-
-        # Açılış bildirimi için sonucu kaydet
-        try:
-            import re
-            from routes.excel import durum_guncelle
-            m = re.search(r"(\d+) yeni aday eklendi, (\d+) zaten mevcuttu", msg)
-            if m:
-                durum_guncelle(int(m.group(1)), int(m.group(2)), msg)
-            else:
-                durum_guncelle(0, 0, msg)
-        except Exception as e:
-            print(f"   (bildirim kaydi hatasi: {e})")
-
-
-    print("Excel watcher baslatiliyor...")
-    watcher_baslat()
-    print("Arka plan isleri tamamlandi.")
+    
+    # v20: Excel import ve watcher devre disi birakildi.
+    print("Excel ve Keep import devre disi. Arka plan isleri tamamlandi.")
 
 
 def _tarayici_ac():

@@ -89,7 +89,7 @@ def tr_norm(s):
     return str(s).translate(tr).lower()
 
 
-def _riskli_adaylar(adaylar, limit=10):
+def _riskli_adaylar(adaylar, limit=15, offset=0):
     """Her aktif aday icin: gercek temas ayrimi + son 5 olay.
     Excel Geçmişi ve Aday Kaydı = VERI GIRISI, temas DEGIL."""
     from core.database import aday_karti_getir
@@ -183,7 +183,7 @@ def _riskli_adaylar(adaylar, limit=10):
 
     ASAMA_ONCELIK = {"plan_yapildi": 0, "randevu_var": 1, "davet_edildi": 2, "kaba_listede": 3, "hic_temas_yok": 4}
     sonuc.sort(key=lambda x: (ASAMA_ONCELIK.get(x["asama"], 99), x["_sort"]))
-    return sonuc[:limit]
+    return sonuc[offset:offset+limit], len(sonuc)
 
 def _firsat_adaylar(adaylar, limit=10):
     """Son 7 gundeki olumlu sinyalleri tarar, firsat adaylarini dondurur."""
@@ -405,7 +405,12 @@ def ozet():
 
     # v14: Huni bloklu adaylari da gorsun (kendi icinde filtreler)
     h = _huni_hesapla(adaylari_getir(bloklular_dahil=True))
-    riskli = _riskli_adaylar(adaylar, limit=10)
+    req_data = request.get_json(silent=True) or {}
+    parti_offset = int(req_data.get("offset", 0))
+    parti_limit = int(req_data.get("limit", 15))
+    secili_model = (req_data.get("model") or "").strip() or CHAT_MODEL
+
+    riskli, toplam_riskli_havuz = _riskli_adaylar(adaylar, limit=parti_limit, offset=parti_offset)
     firsat = _firsat_adaylar(adaylar, limit=10)
     # Cakisma onleme: firsat listesindeki adaylar riskli listesinden cikarilsin
     _firsat_isimleri = {f["isim"].strip().lower() for f in firsat}
@@ -496,142 +501,41 @@ def ozet():
     if len(firsat_metin) > 2000:
         firsat_metin = firsat_metin[:2000] + "\n... (Cok fazla aday var, geri kalanlar gizlendi)"
 
-    # v16 (Ultimate Hizlandirma): Prompt boyutunu kesin olarak sinirla
-    if len(riskli_metin) > 800:
-        riskli_metin = riskli_metin[:800] + "\n... (Liste kisaltildi)"
-    if len(firsat_metin) > 800:
-        firsat_metin = firsat_metin[:800] + "\n... (Liste kisaltildi)"
-
-    prompt = f"""# ROL
-Sen deneyimli bir network marketing is gelistirme kocusun. Adaylarla yapilan gorusmelerin notlarini okuyup STRATEJIK oneriler veriyorsun.
-
-# IS AKISI
-kaba liste -> davet -> randevu (1:1 veya Zoom) -> plan sunumu -> kayit -> baslatma toplantisi
-
-# KRITIK BILGI: "TEMAS" TANIMI (IHALAL EDILEMEZ)
-Asagidaki olay tipleri TEMAS SAYILMAZ — bunlar sadece VERI GIRISI:
-- "Excel Geçmişi"  (adayin eski verisi sisteme aktarildi)
-- "Aday Kaydı"     (aday sisteme eklendi, kimse aramadi)
-
-Yani bir adayda sadece bu olaylar varsa -> "HIC TEMAS EDILMEDI" demektir.
-
-# KRONOLOJI VE IPTAL (COK ONEMLI)
-Notlar TARIH SIRASINA gore okunur. EN SON not = GUNCEL gercek.
-
-IPTAL/DUZELTME notu tanimi: Son notta su kelimelerden biri geciyorsa:
-  "iptal", "gorusulmedi", "hatali kayit", "yanlis kayit", "duzeltme",
-  "gecersiz", "olmadi", "yapilmadi"
--> Bu, ONCEKI KAYITLARIN GECERSIZ oldugu anlamina gelir.
-
-ORNEK:
-  Davet (12.10): "telefon gorusmesi yapildi, randevu olusturuldu"
-  Davet (12.10): "randevu olustu"  <- flag randevu=1
-  Not (12.10): "randevu iptal ... hatali kayit, adayla gorusulmedi"
-  -> DOGRU OKUMA: Randevu IPTAL, adayla GORUSULMEDI.
-     Yeniden temas gerekiyor, "randevu var" SAYILMAZ.
-  -> YANLIS OKUMA: "randevu var, plan sunumu yap" (flag yuzunden)
-
-KURAL: randevu=1/plan=1 flag leri SON NOT iptal iceriyorsa GECERSIZDIR.
-Bu durumda "gecen gorusmemizde" gibi GECMISE ATIF YAPMA. Boyle bir gorusme OLMADI.
-
-# HUNI VERISI (bugun: {bugun_str}) — bu rakamlar kesin, yeniden hesaplama
-Toplam kaba liste: {h['toplam']}
-Davet: {h['davet']}  (kaba listeden davete: %{h['oran_kabadan_davete']})
-Randevu: {h['randevu']}  (davetten randevuya: %{h['oran_davetten_randevuya']})
-Plan sunumu: {h['plan']}  (randevudan plana: %{h['oran_randevudan_plana']})
-Kayit: {h['kayit']}  (plandan kayda: %{h['oran_plandan_kayda']})
-Ucdan uca: %{h['oran_uctan_uca']}
-Red orani: %{h['oran_red']}  (yumusak red: {h['hayir']}, net/blok: {h['bloklu']})
-Hala surecte: {h['aktif_takipte']}
-
-# FIRSAT ADAYLAR - YUKSEK ONCELIK (olumlu sinyaller)
-Asagidaki adaylar son 7 gunde OLUMLU sinyal verdi. Ilk sirada bunlari ele al.
-ONEMLI: Bu adaylar icin "Gercek temas yok" YAZMA. LinkedIn davet kabul, bilgi isteme,
-telefon verme = TEMAS SAYILIR. Sicaklik ILIK ise "Sicak statusune yaklastir",
-SICAK ise "Sicak statusune al" onerisi ver.
-{firsat_metin}
-
-# RİSKLI ADAYLAR - TAKIP LAZIM (notlari dahil)
-{riskli_metin}
-
-# GOREV
-Asagidaki 4 basligi TURKCE uret:
-
-**1. Huni Durumu**
-Hangi adimda darbogaz var (en dusuk donusum), tek-iki cumle, rakamlarla.
-
-**2. Aday Bazli Stratejik Oneri** (ELINDEKI ADAYLARIN TAMAMI - en az 5 DEGIL)
-NOT: Elinde kac aday varsa o kadar yaz. Uydurma YASAK. Firsat + riskli havuzundan
-toplam kac aday varsa (5'ten az olsa bile) hepsini ele al.
-ONCE FIRSAT adaylarindan basla (olumlu sinyal verenler), sonra riskli adaylara gec.
-NOT: Bu bolumde HAFTALIK PLAN YAZMA. Sadece aday-aksiyon listesi ver.
-Her aday icin:
-- **Durum**: 1 cumle (gercek temas var mi, yok mu — buna gore cumle kur)
-- **Yorum**: Adayin notundan cikarim (meslegi, motivasyonu, ilgisi)
-- **Aksiyon**: Bugun/yarin tam olarak ne yapilmali
-- **Mesaj metni onerisi**:
-  * HIC TEMAS YOKSA → "tanisma mesaji" tonu:
-    "Merhaba X Hanim/Bey, sizi [sebep] dolayisiyla ekibimize dahil etmek istiyoruz. Müsait oldugunuzda kisa bir gorusme planlayabilir miyiz?"
-  * GECMIS TEMAS VARSA → samimi takip tonu.
-
-**3. Bugünkü Günlük Çalışma Stratejisi (SADECE BUGÜN)**
-ONEMLI: SADECE BUGUN için yapilmasi gereken 3-5 stratejik aksiyon yaz. Haftalik plan, gelecek hafta YASAK.
-{gun_tablosu}
+    # v20 B2 Fix: 2000 karakter siniri. Flash attention kapaliyken 10k karakter 180sn suruyor.
+    if len(riskli_metin) > 2000:
+        riskli_metin = riskli_metin[:2000] + "\n... (Liste kisaltildi)"
+    if len(firsat_metin) > 2000:
+        firsat_metin = firsat_metin[:2000] + "\n... (Liste kisaltildi)"
+    prompt = f"""Sen deneyimli bir network marketing is gelistirme kocusun. Verilen aday notlarini analiz edip SADECE Turkce ve gecerli JSON uret.
 
 KURALLAR:
-- Her gunu tablodaki TARIH ve GUN ADI ile yaz (kopyala, UYDURMA).
-- Tablodaki sirayi takip et (Gun 1, Gun 2, ... Gun 7).
-- HER GUNUN ALTINA aday adi + somut aksiyon yaz. Sadece tablo yetmez, aksiyon ZORUNLU.
-- 7 GUNUN HEPSI DOLU OLMALI. Bos gun BIRAKMA.
-- Aday yetmezse: bir adayi farkli gunde tekrar kullan veya "Takip: genel kontrol" yaz.
-  Ornek format:
-    ### Gun 1: <TARIH> <GUN_ADI> (BUGUN)
-    - <Aday Adi>: <Somut aksiyon>
-    ### Gun 2: <TARIH> <GUN_ADI>
-    - <Aday Adi>: <Somut aksiyon>
-    (Bu sekilde 7 gune kadar devam et, HER GUN DOLU)
-    NOT: Tarihleri YUKARIDAKI HAFTALIK TABLODAN al, kendin uydurma.
-- Son notu OLUMSUZ olan adaylari ("ilgilenmedi", "olumsuz", "reddetti") plana EKLEME.
-- Once FIRSAT adaylarindan basla, sonra riskli adaylara gec.
+1. "Excel Geçmişi" ve "Aday Kaydı" olaylari temas DEGILDIR (hic temas yok sayilir).
+2. Son notta "iptal", "gorusulmedi", "hatali kayit", "olmadi" geciyorsa onceki randevu/plan gecersizdir.
+3. Rakam ve isim uydurma. Kisa, net, tek cumlelik aksiyonlar yaz. Turkce karakterleri dogru kullan (fırsat, müsait, teşekkür, görüşme).
 
-**4. Gozden Kacan Firsatlar**
-Huni verisinde anomali veya firsat var mi?
-ONEMLI: Yukarida (bolum 2 ve 3) zaten yazdigin adaylari TEKRARLAMA.
-Sadece yukarida DEGINILMEYEN firsatlari listele. Yeni firsat yoksa "Yeni firsat yok" yaz.
+HUNI VERISI ({bugun_str}):
+Toplam: {h['toplam']} | Davet: {h['davet']} (%{h['oran_kabadan_davete']}) | Randevu: {h['randevu']} (%{h['oran_davetten_randevuya']}) | Plan: {h['plan']} (%{h['oran_randevudan_plana']}) | Kayit: {h['kayit']} (%{h['oran_plandan_kayda']}) | Aktif Takipte: {h['aktif_takipte']}
 
-YAZIM KURALLARI (ZORUNLU):
-- "fırsat" yaz (fırst degil)
-- "müsait" yaz (musait degil)
-- "teşekkür" yaz (tesekkur degil)
-- "görüşme" yaz (gorusme degil)
-- Tum cumlelerde Turkce karakterleri DOGRU kullan.
+FIRSAT ADAYLARI (Son 7 gun olumlu sinyal - en yuksek oncelik):
+{firsat_metin}
 
-# KURALLAR (IHALAL EDILEMEZ)
-1. SADECE TURKCE. Tek kelime bile Ingilizce/Cince YAZMA.
-2. Rakam UYDURMA, verilen rakamlari kullan.
-3. Aday isimlerini notlardan al, uydurma.
-4. HALUSINASYON YASAGI: "gecen gorusmemizde", "onceki konusmamizda", "bahsettigimiz gibi" gibi ifadeler SADECE notta ACIKCA yaziyorsa kullanilabilir. Emin degilsen KULLANMA. Notta "gorusulmedi" yaziyorsa HIC KULLANMA.
-5. Somut ol. "Iletisime gec" yerine NE SOYLEYECEGINI yaz.
-6. LaTeX/Markdown matematik YASAK.
-7. Toplam 25-35 satir.
-8. YAZIM KONTROLU: yarinrandaki yerine yarinki, firsa yerine firsat, musait yerine müsait, gorusmeme yerine gorusmeye. Nokta-virgul karistirma."""
+RISKLI ADAYLAR (Takip gerekenler):
+{riskli_metin}
 
-    # v16: JSON Structured Output icin prompt eki
-    prompt += """
+HAFTALIK TAKVIM:
+{gun_tablosu}
 
-# CIKTI FORMATI (COK ONEMLI - SADECE JSON DONDUR)
-Cevabini SADECE asagidaki JSON formatinda ver. Baska hicbir aciklama, giris veya bitis cumlesi yazma. Markdown kullanma.
-{
-  "huni_durumu": "Huni ile ilgili 2-3 cumlelik stratejik yorum.",
+SADECE ASAGIDAKI JSON FORMATINDA YANIT VER (baska metin yazma):
+{{
+  "huni_durumu": "Darbogaz analizi (1-2 kisa cumle).",
   "aday_onerileri": [
-    {"isim": "Aday Adi", "durum": "Aday Durumu", "aksiyon": "Tam olarak ne yapilmali"}
+    {{"isim": "Aday Adi", "durum": "Kisa durum", "aksiyon": "Tek cumlelik somut aksiyon ve mesaj onerisi"}}
   ],
   "bugunku_plan": [
-    {"saat": "Sabah", "aksiyon": "Bugun yapilacak aksiyon"}
+    {{"saat": "Tarih Gun (BUGUN)", "aksiyon": "Aday Adi: Somut gorev"}}
   ],
-  "gozden_kacanlar": "Gozden kacan firsatlar veya riskler."
-}
-"""
+  "gozden_kacanlar": "Tek cumlelik ek firsat veya risk notu."
+}}"""
 
     try:
         # v16: Prompt boyutunu olcelim
@@ -640,7 +544,7 @@ Cevabini SADECE asagidaki JSON formatinda ver. Baska hicbir aciklama, giris veya
         
         metin = ""
         for parca in chat_stream([{"role": "user", "content": prompt}],
-                                  model=CHAT_MODEL, fallback=DEFAULT_FALLBACK,  # v17: 14B yerine 7B
+                                  model=secili_model, fallback=DEFAULT_FALLBACK,
                                   profil="analiz", format="json"):
             metin += parca
             
@@ -729,7 +633,31 @@ Cevabini SADECE asagidaki JSON formatinda ver. Baska hicbir aciklama, giris veya
         except Exception as e_json:
             print(f"[JSON PARSE HATASI] {e_json}")
 
-        return jsonify({"ozet": raw_metin, "json_veri": json_veri, "huni": h})
+        taranan_sayisi = len(riskli) + len(firsat)
+        kalan_riskli = max(0, toplam_riskli_havuz - (parti_offset + len(riskli)))
+        tarama_notu = (
+            f"Tarama Ozeti: Toplam {h['aktif_takipte']} aktif aday havuzundan "
+            f"{parti_offset + 1}-{parti_offset + len(riskli)} araligindaki {taranan_sayisi} aday analiz edildi. "
+            + (f"Kalan {kalan_riskli} adayi taramak icin sonraki partiyi (offset={parti_offset + parti_limit}) calistirin."
+               if kalan_riskli > 0 else "Tum oncelikli aday havuzu tarandi.")
+        )
+        if isinstance(json_veri, dict):
+            json_veri["tarama_bilgisi"] = tarama_notu
+            if json_veri.get("ozet"):
+                json_veri["ozet"] = json_veri["ozet"].rstrip() + " | " + tarama_notu
+            if json_veri.get("huni_durumu"):
+                json_veri["huni_durumu"] = json_veri["huni_durumu"].rstrip() + " | " + tarama_notu
+        return jsonify({
+            "ozet": raw_metin,
+            "json_veri": json_veri,
+            "huni": h,
+            "tarama": {
+                "taranan": taranan_sayisi,
+                "toplam_havuz": toplam_riskli_havuz,
+                "kalan": kalan_riskli,
+                "sonraki_offset": parti_offset + parti_limit if kalan_riskli > 0 else 0
+            }
+        })
     except Exception as e:
         return jsonify({"ozet": f"Strateji oluşturulamadı: {e}"}), 500
 
@@ -806,3 +734,6 @@ END:VCALENDAR"""
         mimetype="text/calendar",
         headers={"Content-Disposition": f"attachment; filename=randevu_{isim.replace(' ', '_')}.ics"}
     )
+
+
+
