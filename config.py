@@ -40,7 +40,7 @@ FALLBACK_MODELS = [
 # Daha bÃ¼yÃ¼k context = daha fazla KV cache = daha yavaÅŸ
 MODEL_CONTEXT_MAP = {
     "qwen2.5:14b": 12288,   # v13 - JSON icin optimize
-    "qwen2.5:7b": 4096,     # v17 D36: 7B Context Optimizasyonu
+    "qwen2.5:7b": 8192,     # v17 D36: 7B Context Optimizasyonu
     "qwen2.5:3b": 4096,        # 3B için 4096 yeterli
     "llama3.1:latest": 8192,
 }
@@ -173,3 +173,4 @@ STATU_GECIS_KURALLARI = [
 FLASK_HOST = "127.0.0.1"
 FLASK_PORT = 5050
 FLASK_DEBUG = False
+

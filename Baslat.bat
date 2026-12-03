@@ -18,7 +18,7 @@ REM Eski Ollama sureclerini durdur
 taskkill /f /im ollama.exe >nul 2>&1
 taskkill /f /im ollama-lib.exe >nul 2>&1
 taskkill /f /im "ollama app.exe" >nul 2>&1
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 11434 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id @echo off
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":11434" ^| findstr "LISTENING"') do taskkill /f /pid %%a >nul 2>&1
 chcp 65001 >nul
 title LinkedIn Takip - Flask
 color 0A
@@ -119,4 +119,5 @@ goto :eof
 echo [HATA] Ollama 45 saniyede acilmadi.
 echo        Manuel kontrol: Ollama_Start.bat
 pause
+
 
